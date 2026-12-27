@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TXT 英文逐词高亮朗读器</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-light: #dbeafe;
+      --highlight-bg: #fde047;
+      --highlight-text: #111827;
+      --border: #e5e7eb;
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #60a5fa;
+        --primary-light: #1e3a8a;
+        --highlight-bg: #eab308;
+        --highlight-text: #0f172a;
+        --border: #334155;
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding-bottom: 120px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    button, .file-label {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    button:active, .file-label:active { transform: scale(0.97); }
+    button.primary, .file-label.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    button.active {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    input[type="file"] { display: none; }
+
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .nav-bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    select {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .para-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-top: 10px;
+      scrollbar-width: none;
+    }
+    .para-tabs::-webkit-scrollbar { display: none; }
+    .para-tab {
+      white-space: nowrap;
+      padding: 6px 12px;
+      font-size: 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+    }
+    .para-tab.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .reading-area {
+      font-size: 19px;
+      line-height: 1.95;
+      letter-spacing: 0.1px;
+      word-spacing: 1px;
+      user-select: text;
+    }
+
+    .word {
+      cursor: pointer;
+      border-radius: 6px;
+      padding: 1px 2px;
+      transition: background 0.08s ease;
+    }
+    .word:hover {
+      background: var(--primary-light);
+    }
+    .word.active {
+      background: var(--highlight-bg);
+      color: var(--highlight-text);
+      font-weight: 600;
+    }
+
+    .vocab-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .vocab-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+    }
+    .vocab-word {
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .vocab-def {
+      color: var(--text);
+      margin-left: 6px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+    .empty-state h3 {
+      margin: 0 0 8px 0;
+      color: var(--text);
+    }
+
+    .controls-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+    }
+
+    .dock-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .speed-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    input[type="range"] {
+      width: 90px;
+      accent-color: var(--primary);
+    }
+
+    .voice-select {
+      max-width: 220px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">TXT 逐词高亮朗读</div>
+  <div class="btn-row">
+    <label class="file-label primary" for="fileInput">导入 TXT</label>
+    <input id="fileInput" type="file" accept=".txt,text/plain" />
+    <button id="toggleVocabBtn" title="显示或隐藏难词释义">隐藏释义</button>
+  </div>
+</header>
+
+<main>
+  <div id="navCard" class="card" style="display:none;">
+    <div class="nav-bar">
+      <select id="bookSelect" aria-label="选择书目"></select>
+      <span id="statusBadge" class="badge">就绪</span>
+    </div>
+    <div id="paraTabs" class="para-tabs"></div>
+  </div>
+
+  <div id="vocabCard" class="card" style="display:none;">
+    <div class="section-title">
+      <span>本段难词释义</span>
+      <span id="vocabCount"></span>
+    </div>
+    <div id="vocabList" class="vocab-list"></div>
+  </div>
+
+  <div id="readerCard" class="card">
+    <div id="emptyState" class="empty-state">
+      <h3>还没有导入 TXT 文本</h3>
+      <p>点击右上角 <strong>「导入 TXT」</strong> 选择你的学习文件。<br>
+      支持自动解析 <code>[No. xxx]</code> 书目、<code>Paragraph x</code> 分段和 <code>单词 — 释义</code> 列表，也兼容普通纯英文 TXT。</p>
+      <button id="loadDemoBtn" class="primary" style="margin-top:8px;">加载示例段落体验</button>
+    </div>
+    <div id="readingArea" class="reading-area" style="display:none;"></div>
+    <div id="readerHint" class="hint" style="display:none;">提示：点击正文中任意单词，可直接从该词开始朗读并高亮。</div>
+  </div>
+</main>
+
+<div class="controls-dock">
+  <div class="dock-inner">
+    <div class="dock-row">
+      <div class="btn-row">
+        <button id="prevParaBtn" title="上一段">上一段</button>
+        <button id="playBtn" class="primary">朗读</button>
+        <button id="stopBtn">停止</button>
+        <button id="nextParaBtn" title="下一段">下一段</button>
+        <button id="loopBtn" title="单段循环">循环: 关</button>
+      </div>
+      <div class="speed-group">
+        <span>语速</span>
+        <input id="rateRange" type="range" min="0.6" max="1.5" step="0.05" value="0.95" />
+        <span id="rateVal">0.95x</span>
+      </div>
+    </div>
+    <div class="dock-row">
+      <select id="voiceSelect" class="voice-select" aria-label="选择发音人">
+        <option value="">正在加载系统语音…</option>
+      </select>
+      <span id="modeInfo" class="hint" style="margin:0;">自动兼容逐词回调 / 估算高亮</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  const fileInput = document.getElementById('fileInput');
+  const loadDemoBtn = document.getElementById('loadDemoBtn');
+  const toggleVocabBtn = document.getElementById('toggleVocabBtn');
+  const navCard = document.getElementById('navCard');
+  const bookSelect = document.getElementById('bookSelect');
+  const paraTabs = document.getElementById('paraTabs');
+  const vocabCard = document.getElementById('vocabCard');
+  const vocabList = document.getElementById('vocabList');
+  const vocabCount = document.getElementById('vocabCount');
+  const emptyState = document.getElementById('emptyState');
+  const readingArea = document.getElementById('readingArea');
+  const readerHint = document.getElementById('readerHint');
+  const statusBadge = document.getElementById('statusBadge');
+
+  const prevParaBtn = document.getElementById('prevParaBtn');
+  const playBtn = document.getElementById('playBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const nextParaBtn = document.getElementById('nextParaBtn');
+  const loopBtn = document.getElementById('loopBtn');
+  const rateRange = document.getElementById('rateRange');
+  const rateVal = document.getElementById('rateVal');
+  const voiceSelect = document.getElementById('voiceSelect');
+  const modeInfo = document.getElementById('modeInfo');
+
+  let books = [];
+  let currentBookIdx = 0;
+  let currentParaIdx = 0;
+  let showVocab = true;
+  let loopEnabled = false;
+
+  let currentWords = []; // { word, start, end, el }
+  let currentText = '';
+  let voices = [];
+  let isPlaying = false;
+  let startWordOffset = 0;
+  let activeTimer = null;
+  let gotBoundary = false;
+
+  function loadVoices() {
+    if (!('speechSynthesis' in window)) {
+      voiceSelect.innerHTML = '<option value="">当前浏览器不支持语音合成</option>';
+      return;
+    }
+    const all = speechSynthesis.getVoices() || [];
+    const enVoices = all.filter(v => /^en[-_]/i.test(v.lang));
+    voices = enVoices.length ? enVoices : all;
+    voiceSelect.innerHTML = '';
+    if (!voices.length) {
+      voiceSelect.innerHTML = '<option value="">使用系统默认语音</option>';
+      return;
+    }
+    voices.forEach((v, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${v.name} (${v.lang})`;
+      voiceSelect.appendChild(opt);
+    });
+    const preferred = voices.findIndex(v => /en-US|en_US/i.test(v.lang));
+    if (preferred >= 0) voiceSelect.value = preferred;
+  }
+
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function parseTxtContent(raw) {
+    const text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!text) return [];
+
+    // 尝试按 [No. xxx] 格式分书
+    const bookRegex = /^\[No\.\s*\d+\].*$/gim;
+    const bookMatches = [...text.matchAll(bookRegex)];
+
+    let rawBooks = [];
+    if (bookMatches.length > 0) {
+      for (let i = 0; i < bookMatches.length; i++) {
+        const start = bookMatches[i].index;
+        const end = i + 1 < bookMatches.length ? bookMatches[i + 1].index : text.length;
+        const block = text.slice(start, end).trim();
+        const firstNewline = block.indexOf('\n');
+        const title = firstNewline > 0 ? block.slice(0, firstNewline).trim() : block;
+        const body = firstNewline > 0 ? block.slice(firstNewline + 1).trim() : '';
+        rawBooks.push({ title, body });
+      }
+    } else {
+      rawBooks.push({ title: '导入文档', body: text });
+    }
+
+    return rawBooks.map(rb => {
+      const paraRegex = /^Paragraph\s*\d+.*$/gim;
+      const pMatches = [...rb.body.matchAll(paraRegex)];
+      let paragraphs = [];
+
+      if (pMatches.length > 0) {
+        for (let i = 0; i < pMatches.length; i++) {
+          const start = pMatches[i].index;
+          const end = i + 1 < pMatches.length ? pMatches[i + 1].index : rb.body.length;
+          const pBlock = rb.body.slice(start, end).trim();
+          const firstNl = pBlock.indexOf('\n');
+          const pTitle = firstNl > 0 ? pBlock.slice(0, firstNl).trim() : `Paragraph ${i + 1}`;
+          const pBody = firstNl > 0 ? pBlock.slice(firstNl + 1).trim() : '';
+          paragraphs.push(splitVocabAndText(pTitle, pBody));
+        }
+      } else {
+        // 普通 TXT：按空行分段
+        const chunks = rb.body.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+        paragraphs = chunks.map((chunk, i) => splitVocabAndText(`第 ${i + 1} 段`, chunk));
+      }
+
+      return { title: rb.title, paragraphs };
+    }).filter(b => b.paragraphs.length > 0);
+  }
+
+  function splitVocabAndText(title, body) {
+    const lines = body.split('\n').map(l => l.trim()).filter(Boolean);
+    const vocab = [];
+    const textLines = [];
+    const vocabLineRe = /^([A-Za-z][A-Za-z\s\-']{0,40})\s*[—–\-:]\s*([^\x00-\x7F].*)$/;
+
+    for (const line of lines) {
+      const m = line.match(vocabLineRe);
+      if (m) {
+        vocab.push({ word: m[1].trim(), def: m[2].trim() });
+      } else {
+        textLines.push(line);
+      }
+    }
+
+    return {
+      title,
+      vocab,
+      text: textLines.join(' ')
+    };
+  }
+
+  function renderBooks() {
+    if (!books.length) return;
+    navCard.style.display = 'block';
+    emptyState.style.display = 'none';
+    readingArea.style.display = 'block';
+    readerHint.style.display = 'block';
+
+    bookSelect.innerHTML = '';
+    books.forEach((b, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = b.title;
+      bookSelect.appendChild(opt);
+    });
+    bookSelect.value = currentBookIdx;
+    renderParagraphTabs();
+    renderCurrentParagraph();
+  }
+
+  function renderParagraphTabs() {
+    const book = books[currentBookIdx];
+    paraTabs.innerHTML = '';
+    if (!book) return;
+    book.paragraphs.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'para-tab' + (idx === currentParaIdx ? ' active' : '');
+      btn.textContent = p.title;
+      btn.onclick = () => {
+        stopSpeech();
+        currentParaIdx = idx;
+        renderParagraphTabs();
+        renderCurrentParagraph();
+      };
+      paraTabs.appendChild(btn);
+    });
+  }
+
+  function renderCurrentParagraph() {
+    const book = books[currentBookIdx];
+    if (!book) return;
+    const p = book.paragraphs[currentParaIdx];
+    if (!p) return;
+
+    // 渲染难词
+    if (showVocab && p.vocab.length > 0) {
+      vocabCard.style.display = 'block';
+      vocabCount.textContent = `${p.vocab.length} 词`;
+      vocabList.innerHTML = '';
+      p.vocab.forEach(v => {
+        const div = document.createElement('div');
+        div.className = 'vocab-item';
+        div.innerHTML = `<span class="vocab-word">${escapeHtml(v.word)}</span><span class="vocab-def">${escapeHtml(v.def)}</span>`;
+        vocabList.appendChild(div);
+      });
+    } else {
+      vocabCard.style.display = 'none';
+    }
+
+    // 渲染正文逐词 span
+    readingArea.innerHTML = '';
+    currentWords = [];
+    currentText = p.text;
+
+    const tokenRe = /(\S+)(\s*)/g;
+    let m;
+    while ((m = tokenRe.exec(p.text)) !== null) {
+      const token = m[1];
+      const space = m[2];
+      const span = document.createElement('span');
+      span.className = 'word';
+      span.textContent = token;
+      const idx = currentWords.length;
+      span.onclick = () => {
+        speakFromWord(idx);
+      };
+      readingArea.appendChild(span);
+      if (space) {
+        readingArea.appendChild(document.createTextNode(space));
+      }
+      currentWords.push({
+        word: token,
+        start: m.index,
+        end: m.index + token.length,
+        el: span
+      });
+    }
+
+    startWordOffset = 0;
+    statusBadge.textContent = '就绪';
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  function clearHighlight() {
+    currentWords.forEach(w => w.el.classList.remove('active'));
+  }
+
+  function highlightWord(index) {
+    if (index < 0 || index >= currentWords.length) return;
+    clearHighlight();
+    const el = currentWords[index].el;
+    el.classList.add('active');
+    const rect = el.getBoundingClientRect();
+    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 130;
+    if (!inView) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function stopSpeech() {
+    isPlaying = false;
+    playBtn.textContent = '朗读';
+    statusBadge.textContent = '已停止';
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
+    if ('speechSynthesis' in window) {
+      speechSynthesis.cancel();
+    }
+    clearHighlight();
+  }
+
+  function scheduleFallback(wordIdx, rate) {
+    if (!isPlaying || gotBoundary || wordIdx >= currentWords.length) return;
+    highlightWord(wordIdx);
+    const cleanLen = currentWords[wordIdx].word.replace(/[^A-Za-z0-9]/g, '').length;
+    const baseMs = 150 + cleanLen * 42;
+    const delay = Math.max(120, Math.round(baseMs / rate));
+    activeTimer = setTimeout(() => {
+      scheduleFallback(wordIdx + 1, rate);
+    }, delay);
+  }
+
+  function speakFromWord(wordIdx = 0) {
+    if (!currentWords.length) return;
+    if (!('speechSynthesis' in window)) {
+      alert('当前浏览器不支持 Web Speech 语音朗读。');
+      return;
+    }
+    stopSpeech();
+
+    startWordOffset = Math.max(0, Math.min(wordIdx, currentWords.length - 1));
+    const startChar = currentWords[startWordOffset].start;
+    const sliceText = currentText.slice(startChar);
+    const rate = parseFloat(rateRange.value) || 0.95;
+
+    const utter = new SpeechSynthesisUtterance(sliceText);
+    utter.rate = rate;
+    utter.lang = 'en-US';
+    const vIdx = parseInt(voiceSelect.value, 10);
+    if (!Number.isNaN(vIdx) && voices[vIdx]) {
+      utter.voice = voices[vIdx];
+      utter.lang = voices[vIdx].lang;
+    }
+
+    gotBoundary = false;
+    isPlaying = true;
+    playBtn.textContent = '暂停/停止';
+    statusBadge.textContent = '朗读中';
+    modeInfo.textContent = '正在尝试逐词回调…';
+
+    utter.onboundary = (e) => {
+      if (!isPlaying) return;
+      if (e.name === 'word' || typeof e.charIndex === 'number') {
+        if (!gotBoundary) {
+          gotBoundary = true;
+          if (activeTimer) {
+            clearTimeout(activeTimer);
+            activeTimer = null;
+          }
+          modeInfo.textContent = '精准逐词高亮模式';
+        }
+        const absChar = startChar + e.charIndex;
+        let found = -1;
+        for (let i = startWordOffset; i < currentWords.length; i++) {
+          if (absChar >= currentWords[i].start && absChar <= currentWords[i].end) {
+            found = i;
+            break;
+          }
+          if (absChar < currentWords[i].start) {
+            found = i;
+            break;
+          }
+        }
+        if (found >= 0) highlightWord(found);
+      }
+    };
+
+    utter.onend = () => {
+      if (!isPlaying) return;
+      if (activeTimer) {
+        clearTimeout(activeTimer);
+        activeTimer = null;
+      }
+      if (loopEnabled) {
+        setTimeout(() => {
+          if (isPlaying) speakFromWord(0);
+        }, 350);
+      } else {
+        stopSpeech();
+        statusBadge.textContent = '本段完毕';
+      }
+    };
+
+    utter.onerror = () => {
+      stopSpeech();
+      statusBadge.textContent = '语音出错';
+    };
+
+    highlightWord(startWordOffset);
+    speechSynthesis.speak(utter);
+
+    // 350ms 后若未收到 onboundary，自动启用按语速估算兜底
+    activeTimer = setTimeout(() => {
+      if (isPlaying && !gotBoundary) {
+        modeInfo.textContent = '估算时间高亮模式（当前语音无回调）';
+        scheduleFallback(startWordOffset, rate);
+      }
+    }, 350);
+  }
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      stopSpeech();
+      books = parseTxtContent(String(reader.result || ''));
+      currentBookIdx = 0;
+      currentParaIdx = 0;
+      if (!books.length) {
+        alert('未在文件中解析到有效内容，请确认 TXT 为 UTF-8 编码。');
+        return;
+      }
+      renderBooks();
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  loadDemoBtn.addEventListener('click', () => {
+    const demo = `[No. 234] Sample Classic Reading
+Paragraph 1
+solitude — 独处
+contemplate — 沉思
+resilience — 韧性
+Reading classic books in solitude allows the mind to contemplate ideas beyond the noise of daily life. Over time, steady practice builds both vocabulary and intellectual resilience.
+
+Paragraph 2
+articulate — 清晰表达
+nuance — 细微差别
+When you listen carefully and follow every word highlighted on the screen, you begin to notice the rhythm and nuance of natural English sentences, which helps you articulate your own thoughts more clearly.`;
+    stopSpeech();
+    books = parseTxtContent(demo);
+    currentBookIdx = 0;
+    currentParaIdx = 0;
+    renderBooks();
+  });
+
+  bookSelect.addEventListener('change', () => {
+    stopSpeech();
+    currentBookIdx = parseInt(bookSelect.value, 10) || 0;
+    currentParaIdx = 0;
+    renderParagraphTabs();
+    renderCurrentParagraph();
+  });
+
+  toggleVocabBtn.addEventListener('click', () => {
+    showVocab = !showVocab;
+    toggleVocabBtn.textContent = showVocab ? '隐藏释义' : '显示释义';
+    toggleVocabBtn.classList.toggle('active', !showVocab);
+    renderCurrentParagraph();
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (isPlaying) {
+      stopSpeech();
+    } else {
+      speakFromWord(0);
+    }
+  });
+
+  stopBtn.addEventListener('click', stopSpeech);
+
+  loopBtn.addEventListener('click', () => {
+    loopEnabled = !loopEnabled;
+    loopBtn.textContent = loopEnabled ? '循环: 开' : '循环: 关';
+    loopBtn.classList.toggle('active', loopEnabled);
+  });
+
+  prevParaBtn.addEventListener('click', () => {
+    const book = books[currentBookIdx];
+    if (!book) return;
+    if (currentParaIdx > 0) {
+      stopSpeech();
+      currentParaIdx--;
+      renderParagraphTabs();
+      renderCurrentParagraph();
+    }
+  });
+
+  nextParaBtn.addEventListener('click', () => {
+    const book = books[currentBookIdx];
+    if (!book) return;
+    if (currentParaIdx < book.paragraphs.length - 1) {
+      stopSpeech();
+      currentParaIdx++;
+      renderParagraphTabs();
+      renderCurrentParagraph();
+    }
+  });
+
+  rateRange.addEventListener('input', () => {
+    rateVal.textContent = `${parseFloat(rateRange.value).toFixed(2)}x`;
+  });
+</script>
+</body>
+</html>
