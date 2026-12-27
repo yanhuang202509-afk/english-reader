@@ -438,6 +438,7 @@
   let sentenceQueue = [];
   let sentenceQueuePos = 0;
   let highlightRafId = null;
+  let watchdogTimer = null;
 
   const translationCache = new Map();
   let selectedWordIdx = -1;
@@ -763,6 +764,10 @@
       clearTimeout(nextParaTimer);
       nextParaTimer = null;
     }
+    if (watchdogTimer) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
     if (highlightRafId) {
       cancelAnimationFrame(highlightRafId);
       highlightRafId = null;
@@ -780,7 +785,7 @@
     clearHighlight();
   }
 
-  // 按完整句子切分（单次不超过 180 字符，适合 Google 翻译 TTS）
+  // 按完整句子切分：优先按句末标点切分；长句超过 150 字符时在逗号或空格处切开，避免切在句尾最后一个词前面
   function buildSentenceQueue(startWordIdx) {
     const chunks = [];
     let chunkStart = startWordIdx;
@@ -791,8 +796,17 @@
       charCount += w.length + 1;
       const endsSentence = /[.!?;:]$/.test(w);
       const endsClause = /[,—–]$/.test(w);
+      const nextWord = i + 1 < currentWords.length ? currentWords[i + 1].word : '';
+      const nextEndsSentence = nextWord && /[.!?;:]$/.test(nextWord);
 
-      if (endsSentence || (endsClause && charCount >= 110) || charCount >= 165 || i === currentWords.length - 1) {
+      const shouldSplit =
+        endsSentence ||
+        (endsClause && charCount >= 100) ||
+        (charCount >= 150 && !nextEndsSentence) ||
+        charCount >= 190 ||
+        i === currentWords.length - 1;
+
+      if (shouldSplit) {
         const text = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
         chunks.push({
           startWordIdx: chunkStart,
@@ -871,6 +885,18 @@
     onlineAudio.src = getGoogleTtsUrl(chunk.text, tl);
     onlineAudio.playbackRate = rate;
 
+    if (watchdogTimer) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+    // 防卡死看门狗：如果 8 秒内既没播完也没报错（iOS Safari 偶发挂起），自动切下一句
+    watchdogTimer = setTimeout(() => {
+      if (!isPlaying) return;
+      modeInfo.textContent = '该句响应超时，自动跳过…';
+      sentenceQueuePos++;
+      playNextGoogleChunk();
+    }, Math.max(8000, chunk.text.length * 110));
+
     onlineAudio.onplaying = () => {
       if (!isPlaying) return;
       modeInfo.textContent = isUk ? 'Google 在线英音 · 整句高亮' : 'Google 在线美音 · 整句高亮';
@@ -879,16 +905,27 @@
 
     onlineAudio.onended = () => {
       if (!isPlaying) return;
+      if (watchdogTimer) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
       if (highlightRafId) {
         cancelAnimationFrame(highlightRafId);
         highlightRafId = null;
       }
       sentenceQueuePos++;
-      playNextGoogleChunk();
+      // 加 180ms 轻微缓冲，减少连续请求被 Google 限流卡住的概率
+      nextParaTimer = setTimeout(() => {
+        if (isPlaying) playNextGoogleChunk();
+      }, 180);
     };
 
     onlineAudio.onerror = () => {
       if (!isPlaying) return;
+      if (watchdogTimer) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
       if (highlightRafId) {
         cancelAnimationFrame(highlightRafId);
         highlightRafId = null;
