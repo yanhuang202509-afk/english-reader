@@ -450,10 +450,10 @@
       modeInfo.textContent = '浏览器内置语音 · 自动逐词高亮';
     } else if (engine === 'google-uk') {
       voiceSelect.style.display = 'none';
-      modeInfo.textContent = 'Google 在线英音 · 整句连播';
+      modeInfo.textContent = 'Google 在线英音 · 整句高亮';
     } else {
       voiceSelect.style.display = 'none';
-      modeInfo.textContent = 'Google 在线美音 · 整句连播';
+      modeInfo.textContent = 'Google 在线美音 · 整句高亮';
     }
   }
 
@@ -730,16 +730,25 @@
     currentWords.forEach(w => w.el.classList.remove('active'));
   }
 
-  function highlightWord(index) {
-    if (index < 0 || index >= currentWords.length) return;
+  function highlightRange(startIdx, endIdx) {
     clearHighlight();
-    const el = currentWords[index].el;
-    el.classList.add('active');
-    const rect = el.getBoundingClientRect();
-    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 170;
-    if (!inView) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const s = Math.max(0, startIdx);
+    const e = Math.min(currentWords.length - 1, endIdx);
+    for (let i = s; i <= e; i++) {
+      currentWords[i].el.classList.add('active');
     }
+    const el = currentWords[s] && currentWords[s].el;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 170;
+      if (!inView) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  function highlightWord(index) {
+    highlightRange(index, index);
   }
 
   function stopSpeech() {
@@ -857,17 +866,15 @@
     const tl = isUk ? 'en-GB' : 'en-US';
     const rate = parseFloat(rateRange.value) || 0.95;
 
-    highlightWord(chunk.startWordIdx);
+    highlightRange(chunk.startWordIdx, chunk.endWordIdx);
     statusBadge.textContent = '朗读中';
     onlineAudio.src = getGoogleTtsUrl(chunk.text, tl);
     onlineAudio.playbackRate = rate;
 
     onlineAudio.onplaying = () => {
       if (!isPlaying) return;
-      modeInfo.textContent = isUk ? 'Google 在线英音 · 整句连播' : 'Google 在线美音 · 整句连播';
-      if (highlightRafId) cancelAnimationFrame(highlightRafId);
-      const playStartMs = Date.now();
-      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk, playStartMs, rate));
+      modeInfo.textContent = isUk ? 'Google 在线英音 · 整句高亮' : 'Google 在线美音 · 整句高亮';
+      highlightRange(chunk.startWordIdx, chunk.endWordIdx);
     };
 
     onlineAudio.onended = () => {
