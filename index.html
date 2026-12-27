@@ -40,7 +40,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
-      padding-bottom: 150px;
+      padding-bottom: 168px;
     }
 
     header {
@@ -195,7 +195,7 @@
       position: fixed;
       left: 12px;
       right: 12px;
-      bottom: 118px;
+      bottom: 132px;
       max-width: 796px;
       margin: 0 auto;
       z-index: 40;
@@ -279,8 +279,14 @@
       accent-color: var(--primary);
     }
 
+    .engine-select {
+      max-width: 170px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
     .voice-select {
-      max-width: 220px;
+      max-width: 210px;
       padding: 6px 8px;
       font-size: 13px;
     }
@@ -365,10 +371,17 @@
       </div>
     </div>
     <div class="dock-row">
-      <select id="voiceSelect" class="voice-select" aria-label="选择发音人">
-        <option value="">正在加载系统语音…</option>
-      </select>
-      <span id="modeInfo" class="hint" style="margin:0;">自动兼容逐词回调 / 估算高亮</span>
+      <div class="btn-row" style="gap:6px;">
+        <select id="engineSelect" class="engine-select" aria-label="选择音源">
+          <option value="youdao-us">有道在线美音</option>
+          <option value="youdao-uk">有道在线英音</option>
+          <option value="webspeech">浏览器内置语音</option>
+        </select>
+        <select id="voiceSelect" class="voice-select" aria-label="选择发音人" style="display:none;">
+          <option value="">正在加载系统语音…</option>
+        </select>
+      </div>
+      <span id="modeInfo" class="hint" style="margin:0;">有道在线音频 · 按句连播</span>
     </div>
   </div>
 </div>
@@ -400,6 +413,7 @@
   const loopBtn = document.getElementById('loopBtn');
   const rateRange = document.getElementById('rateRange');
   const rateVal = document.getElementById('rateVal');
+  const engineSelect = document.getElementById('engineSelect');
   const voiceSelect = document.getElementById('voiceSelect');
   const modeInfo = document.getElementById('modeInfo');
 
@@ -419,10 +433,33 @@
   let nextParaTimer = null;
   let gotBoundary = false;
 
+  // 有道音频播放器
+  let youdaoAudio = new Audio();
+  youdaoAudio.preload = 'auto';
+  let youdaoQueue = []; // { startWordIdx, endWordIdx, text }
+  let youdaoQueuePos = 0;
+  let highlightRafId = null;
+
   // 在线查词缓存与当前选中单词
   const translationCache = new Map();
   let selectedWordIdx = -1;
   let selectedCleanWord = '';
+
+  function updateEngineUI() {
+    const engine = engineSelect.value;
+    if (engine === 'webspeech') {
+      voiceSelect.style.display = 'inline-block';
+      modeInfo.textContent = '浏览器内置语音 · 自动逐词高亮';
+    } else {
+      voiceSelect.style.display = 'none';
+      modeInfo.textContent = engine === 'youdao-us' ? '有道在线美音 · 按句连播' : '有道在线英音 · 按句连播';
+    }
+  }
+
+  engineSelect.addEventListener('change', () => {
+    stopSpeech();
+    updateEngineUI();
+  });
 
   function loadVoices() {
     if (!('speechSynthesis' in window)) {
@@ -503,7 +540,6 @@
     }).filter(b => b.paragraphs.length > 0);
   }
 
-  // 直接忽略文件里的 "单词 — 中文释义" 行，只保留英文正文
   function stripVocabLines(title, body) {
     const lines = body.split('\n').map(l => l.trim()).filter(Boolean);
     const vocabLineRe = /^([A-Za-z][A-Za-z\s\-']{0,40})\s*[—–\-:]\s*([^\x00-\x7F].*)$/;
@@ -653,9 +689,30 @@
     }
   }
 
+  function getYoudaoUrl(text, type) {
+    // type: 2 = 美音, 1 = 英音
+    return `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text)}&type=${type}`;
+  }
+
   function speakSingleWord(word) {
-    if (!word || !('speechSynthesis' in window)) return;
+    if (!word) return;
     stopSpeech();
+    const engine = engineSelect.value;
+    if (engine === 'youdao-us' || engine === 'youdao-uk') {
+      const type = engine === 'youdao-us' ? 2 : 1;
+      youdaoAudio.src = getYoudaoUrl(word, type);
+      youdaoAudio.playbackRate = 1.0;
+      youdaoAudio.play().catch(() => {
+        // 兜底 Web Speech
+        speakWordWebSpeech(word);
+      });
+    } else {
+      speakWordWebSpeech(word);
+    }
+  }
+
+  function speakWordWebSpeech(word) {
+    if (!('speechSynthesis' in window)) return;
     const utter = new SpeechSynthesisUtterance(word);
     utter.rate = 0.9;
     utter.lang = 'en-US';
@@ -677,7 +734,7 @@
     const el = currentWords[index].el;
     el.classList.add('active');
     const rect = el.getBoundingClientRect();
-    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 150;
+    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 170;
     if (!inView) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -695,10 +752,158 @@
       clearTimeout(nextParaTimer);
       nextParaTimer = null;
     }
+    if (highlightRafId) {
+      cancelAnimationFrame(highlightRafId);
+      highlightRafId = null;
+    }
+    try {
+      youdaoAudio.pause();
+      youdaoAudio.currentTime = 0;
+      youdaoAudio.onended = null;
+      youdaoAudio.onerror = null;
+      youdaoAudio.onplaying = null;
+    } catch (e) {}
     if ('speechSynthesis' in window) {
       speechSynthesis.cancel();
     }
     clearHighlight();
+  }
+
+  // 把从 startWordIdx 开始的单词按标点切分成适合有道朗读的短句队列
+  function buildYoudaoQueue(startWordIdx) {
+    const chunks = [];
+    let chunkStart = startWordIdx;
+    let charCount = 0;
+
+    for (let i = startWordIdx; i < currentWords.length; i++) {
+      const w = currentWords[i].word;
+      charCount += w.length + 1;
+      const endsSentence = /[.!?;:]$/.test(w);
+      const endsClause = /[,—–]$/.test(w);
+
+      if (endsSentence || (endsClause && charCount >= 75) || charCount >= 140 || i === currentWords.length - 1) {
+        const text = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
+        chunks.push({
+          startWordIdx: chunkStart,
+          endWordIdx: i,
+          text
+        });
+        chunkStart = i + 1;
+        charCount = 0;
+      }
+    }
+    return chunks;
+  }
+
+  function trackYoudaoHighlight(chunk) {
+    if (!isPlaying) return;
+    const duration = youdaoAudio.duration;
+    const current = youdaoAudio.currentTime;
+    const wordCount = chunk.endWordIdx - chunk.startWordIdx + 1;
+
+    if (duration && Number.isFinite(duration) && duration > 0) {
+      const progress = Math.min(0.999, Math.max(0, current / duration));
+      // 根据单词长度加权分配时间，更贴近真实语速
+      let weights = [];
+      let totalWeight = 0;
+      for (let i = chunk.startWordIdx; i <= chunk.endWordIdx; i++) {
+        const cleanLen = currentWords[i].word.replace(/[^A-Za-z0-9]/g, '').length;
+        const weight = Math.max(2, cleanLen + 1.5);
+        weights.push(weight);
+        totalWeight += weight;
+      }
+      let target = progress * totalWeight;
+      let acc = 0;
+      let targetIdx = chunk.startWordIdx;
+      for (let k = 0; k < wordCount; k++) {
+        acc += weights[k];
+        if (target <= acc) {
+          targetIdx = chunk.startWordIdx + k;
+          break;
+        }
+      }
+      highlightWord(targetIdx);
+    }
+
+    if (isPlaying) {
+      highlightRafId = requestAnimationFrame(() => trackYoudaoHighlight(chunk));
+    }
+  }
+
+  function playNextYoudaoChunk() {
+    if (!isPlaying) return;
+    if (youdaoQueuePos >= youdaoQueue.length) {
+      handleParagraphFinished();
+      return;
+    }
+
+    const chunk = youdaoQueue[youdaoQueuePos];
+    const type = engineSelect.value === 'youdao-us' ? 2 : 1;
+    const rate = parseFloat(rateRange.value) || 0.95;
+
+    highlightWord(chunk.startWordIdx);
+    statusBadge.textContent = '朗读中';
+    youdaoAudio.src = getYoudaoUrl(chunk.text, type);
+    youdaoAudio.playbackRate = rate;
+
+    youdaoAudio.onplaying = () => {
+      if (!isPlaying) return;
+      if (highlightRafId) cancelAnimationFrame(highlightRafId);
+      highlightRafId = requestAnimationFrame(() => trackYoudaoHighlight(chunk));
+    };
+
+    youdaoAudio.onended = () => {
+      if (!isPlaying) return;
+      if (highlightRafId) {
+        cancelAnimationFrame(highlightRafId);
+        highlightRafId = null;
+      }
+      youdaoQueuePos++;
+      playNextYoudaoChunk();
+    };
+
+    youdaoAudio.onerror = () => {
+      if (!isPlaying) return;
+      statusBadge.textContent = '有道音频加载失败';
+      modeInfo.textContent = '该句有道接口异常，尝试跳到下一句…';
+      youdaoQueuePos++;
+      nextParaTimer = setTimeout(() => {
+        if (isPlaying) playNextYoudaoChunk();
+      }, 400);
+    };
+
+    youdaoAudio.play().catch(() => {
+      if (!isPlaying) return;
+      statusBadge.textContent = '请再点一次朗读';
+      stopSpeech();
+    });
+  }
+
+  function handleParagraphFinished() {
+    if (loopEnabled) {
+      nextParaTimer = setTimeout(() => {
+        if (isPlaying) speakFromWord(0);
+      }, 350);
+    } else if (autoNextEnabled) {
+      const book = books[currentBookIdx];
+      if (book && currentParaIdx < book.paragraphs.length - 1) {
+        statusBadge.textContent = '即将跳转下一段';
+        nextParaTimer = setTimeout(() => {
+          if (!isPlaying) return;
+          currentParaIdx++;
+          renderParagraphTabs();
+          renderCurrentParagraph();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          speakFromWord(0);
+        }, 450);
+      } else {
+        stopSpeech();
+        statusBadge.textContent = '本书完毕';
+      }
+    } else {
+      stopSpeech();
+      statusBadge.textContent = '本段完毕';
+    }
   }
 
   function scheduleFallback(wordIdx, rate) {
@@ -714,13 +919,27 @@
 
   function speakFromWord(wordIdx = 0) {
     if (!currentWords.length) return;
+    stopSpeech();
+
+    const engine = engineSelect.value;
+    startWordOffset = Math.max(0, Math.min(wordIdx, currentWords.length - 1));
+
+    if (engine === 'youdao-us' || engine === 'youdao-uk') {
+      isPlaying = true;
+      playBtn.textContent = '暂停/停止';
+      statusBadge.textContent = '加载有道音频…';
+      youdaoQueue = buildYoudaoQueue(startWordOffset);
+      youdaoQueuePos = 0;
+      playNextYoudaoChunk();
+      return;
+    }
+
+    // Web Speech 逻辑
     if (!('speechSynthesis' in window)) {
       alert('当前浏览器不支持 Web Speech 语音朗读。');
       return;
     }
-    stopSpeech();
 
-    startWordOffset = Math.max(0, Math.min(wordIdx, currentWords.length - 1));
     const startChar = currentWords[startWordOffset].start;
     const sliceText = currentText.slice(startChar);
     const rate = parseFloat(rateRange.value) || 0.95;
@@ -773,30 +992,7 @@
         clearTimeout(activeTimer);
         activeTimer = null;
       }
-      if (loopEnabled) {
-        nextParaTimer = setTimeout(() => {
-          if (isPlaying) speakFromWord(0);
-        }, 350);
-      } else if (autoNextEnabled) {
-        const book = books[currentBookIdx];
-        if (book && currentParaIdx < book.paragraphs.length - 1) {
-          statusBadge.textContent = '即将跳转下一段';
-          nextParaTimer = setTimeout(() => {
-            if (!isPlaying) return;
-            currentParaIdx++;
-            renderParagraphTabs();
-            renderCurrentParagraph();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            speakFromWord(0);
-          }, 450);
-        } else {
-          stopSpeech();
-          statusBadge.textContent = '本书完毕';
-        }
-      } else {
-        stopSpeech();
-        statusBadge.textContent = '本段完毕';
-      }
+      handleParagraphFinished();
     };
 
     utter.onerror = () => {
@@ -930,8 +1126,14 @@ When you listen carefully and follow every word highlighted on the screen, you b
   });
 
   rateRange.addEventListener('input', () => {
-    rateVal.textContent = `${parseFloat(rateRange.value).toFixed(2)}x`;
+    const rate = parseFloat(rateRange.value);
+    rateVal.textContent = `${rate.toFixed(2)}x`;
+    if (engineSelect.value !== 'webspeech' && isPlaying) {
+      youdaoAudio.playbackRate = rate;
+    }
   });
+
+  updateEngineUI();
 </script>
 </body>
 </html>
