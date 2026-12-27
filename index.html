@@ -342,6 +342,20 @@
       color: var(--muted);
       margin-top: 6px;
     }
+
+    .next-book-bar {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+    }
+    .next-book-btn {
+      padding: 10px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 10px;
+    }
   </style>
 </head>
 <body>
@@ -372,6 +386,9 @@
       <button id="loadDemoBtn" class="primary" style="margin-top:8px;">加载示例段落体验</button>
     </div>
     <div id="readingArea" class="reading-area" style="display:none;"></div>
+    <div id="nextBookBar" class="next-book-bar" style="display:none;">
+      <button id="nextBookBtn" class="primary next-book-btn">Next →</button>
+    </div>
     <div id="readerHint" class="hint" style="display:none;">提示：播放时顶部与底部菜单会自动隐藏，点击右下角「停止」即可恢复。</div>
   </div>
 </main>
@@ -429,6 +446,8 @@
   const bookSelect = document.getElementById('bookSelect');
   const emptyState = document.getElementById('emptyState');
   const readingArea = document.getElementById('readingArea');
+  const nextBookBar = document.getElementById('nextBookBar');
+  const nextBookBtn = document.getElementById('nextBookBtn');
   const readerHint = document.getElementById('readerHint');
   const statusBadge = document.getElementById('statusBadge');
 
@@ -648,6 +667,14 @@
       readingArea.appendChild(pEl);
       globalCharOffset += paraText.length + 1;
     });
+
+    if (books.length > 1 && currentBookIdx < books.length - 1) {
+      nextBookBar.style.display = 'flex';
+      nextBookBtn.textContent = 'Next →';
+      nextBookBtn.disabled = false;
+    } else {
+      nextBookBar.style.display = 'none';
+    }
 
     startWordOffset = 0;
     statusBadge.textContent = '就绪';
@@ -1052,6 +1079,17 @@ When you listen carefully and follow every sentence highlighted on the screen, y
     closeDictPopup();
     currentBookIdx = parseInt(bookSelect.value, 10) || 0;
     renderCurrentBook();
+  });
+
+  nextBookBtn.addEventListener('click', () => {
+    if (currentBookIdx < books.length - 1) {
+      stopSpeech();
+      closeDictPopup();
+      currentBookIdx++;
+      bookSelect.value = currentBookIdx;
+      renderCurrentBook();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   });
 
   clickModeBtn.addEventListener('click', () => {
