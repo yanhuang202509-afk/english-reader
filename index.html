@@ -40,7 +40,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
-      padding-bottom: 120px;
+      padding-bottom: 132px;
     }
 
     header {
@@ -327,6 +327,7 @@
         <button id="playBtn" class="primary">朗读</button>
         <button id="stopBtn">停止</button>
         <button id="nextParaBtn" title="下一段">下一段</button>
+        <button id="autoNextBtn" class="active" title="读完本段自动连播下一段">连播: 开</button>
         <button id="loopBtn" title="单段循环">循环: 关</button>
       </div>
       <div class="speed-group">
@@ -363,6 +364,7 @@
   const playBtn = document.getElementById('playBtn');
   const stopBtn = document.getElementById('stopBtn');
   const nextParaBtn = document.getElementById('nextParaBtn');
+  const autoNextBtn = document.getElementById('autoNextBtn');
   const loopBtn = document.getElementById('loopBtn');
   const rateRange = document.getElementById('rateRange');
   const rateVal = document.getElementById('rateVal');
@@ -373,6 +375,7 @@
   let currentBookIdx = 0;
   let currentParaIdx = 0;
   let showVocab = true;
+  let autoNextEnabled = true;
   let loopEnabled = false;
 
   let currentWords = []; // { word, start, end, el }
@@ -381,6 +384,7 @@
   let isPlaying = false;
   let startWordOffset = 0;
   let activeTimer = null;
+  let nextParaTimer = null;
   let gotBoundary = false;
 
   function loadVoices() {
@@ -402,7 +406,7 @@
       opt.textContent = `${v.name} (${v.lang})`;
       voiceSelect.appendChild(opt);
     });
-    const preferred = voices.findIndex(v => /en-US|en_US/i.test(v.lang));
+    const preferred = voices.findIndex(v => /Samantha|en-US|en_US/i.test(v.name) || /en-US|en_US/i.test(v.lang));
     if (preferred >= 0) voiceSelect.value = preferred;
   }
 
@@ -515,6 +519,9 @@
         renderCurrentParagraph();
       };
       paraTabs.appendChild(btn);
+      if (idx === currentParaIdx) {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
     });
   }
 
@@ -588,7 +595,7 @@
     const el = currentWords[index].el;
     el.classList.add('active');
     const rect = el.getBoundingClientRect();
-    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 130;
+    const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 140;
     if (!inView) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -601,6 +608,10 @@
     if (activeTimer) {
       clearTimeout(activeTimer);
       activeTimer = null;
+    }
+    if (nextParaTimer) {
+      clearTimeout(nextParaTimer);
+      nextParaTimer = null;
     }
     if ('speechSynthesis' in window) {
       speechSynthesis.cancel();
@@ -681,9 +692,25 @@
         activeTimer = null;
       }
       if (loopEnabled) {
-        setTimeout(() => {
+        nextParaTimer = setTimeout(() => {
           if (isPlaying) speakFromWord(0);
         }, 350);
+      } else if (autoNextEnabled) {
+        const book = books[currentBookIdx];
+        if (book && currentParaIdx < book.paragraphs.length - 1) {
+          statusBadge.textContent = '即将跳转下一段';
+          nextParaTimer = setTimeout(() => {
+            if (!isPlaying) return;
+            currentParaIdx++;
+            renderParagraphTabs();
+            renderCurrentParagraph();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            speakFromWord(0);
+          }, 450);
+        } else {
+          stopSpeech();
+          statusBadge.textContent = '本书完毕';
+        }
       } else {
         stopSpeech();
         statusBadge.textContent = '本段完毕';
@@ -768,6 +795,12 @@ When you listen carefully and follow every word highlighted on the screen, you b
   });
 
   stopBtn.addEventListener('click', stopSpeech);
+
+  autoNextBtn.addEventListener('click', () => {
+    autoNextEnabled = !autoNextEnabled;
+    autoNextBtn.textContent = autoNextEnabled ? '连播: 开' : '连播: 关';
+    autoNextBtn.classList.toggle('active', autoNextEnabled);
+  });
 
   loopBtn.addEventListener('click', () => {
     loopEnabled = !loopEnabled;
