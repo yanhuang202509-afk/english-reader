@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="referrer" content="no-referrer" />
-  <title>TXT 英文逐词高亮朗读器</title>
+  <title>TXT 英文整句高亮朗读器</title>
   <style>
     :root {
       --bg: #f6f7fb;
@@ -41,7 +41,11 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
-      padding-bottom: 168px;
+      padding-bottom: 148px;
+      transition: padding-bottom 0.25s ease;
+    }
+    body.playing-mode {
+      padding-bottom: 40px;
     }
 
     header {
@@ -56,6 +60,15 @@
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    body.playing-mode header {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+      position: fixed;
+      left: 0;
+      right: 0;
     }
 
     .brand {
@@ -103,6 +116,10 @@
       max-width: 820px;
       margin: 0 auto;
       padding: 16px;
+      transition: padding-top 0.25s ease;
+    }
+    body.playing-mode main {
+      padding-top: 24px;
     }
 
     .card {
@@ -120,6 +137,9 @@
       gap: 10px;
       align-items: center;
     }
+    body.playing-mode #navCard {
+      display: none !important;
+    }
 
     select {
       width: 100%;
@@ -131,35 +151,19 @@
       font-size: 14px;
     }
 
-    .para-tabs {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-top: 10px;
-      scrollbar-width: none;
-    }
-    .para-tabs::-webkit-scrollbar { display: none; }
-    .para-tab {
-      white-space: nowrap;
-      padding: 6px 12px;
-      font-size: 13px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--muted);
-    }
-    .para-tab.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-    }
-
     .reading-area {
       font-size: 19px;
-      line-height: 1.95;
+      line-height: 1.9;
       letter-spacing: 0.1px;
       word-spacing: 1px;
       user-select: text;
+    }
+
+    .para-block {
+      margin: 0 0 1.2em 0;
+    }
+    .para-block:last-child {
+      margin-bottom: 0;
     }
 
     .word {
@@ -205,6 +209,10 @@
       padding: 14px 16px;
       box-shadow: 0 10px 28px rgba(0,0,0,0.16);
       display: none;
+      transition: bottom 0.25s ease;
+    }
+    body.playing-mode .dict-popup {
+      bottom: 24px;
     }
     .dict-popup.show { display: block; }
     .dict-header {
@@ -249,6 +257,35 @@
       border-top: 1px solid var(--border);
       padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
       box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    body.playing-mode .controls-dock {
+      transform: translateY(100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 播放时悬浮的极简停止按钮 */
+    .floating-stop-btn {
+      position: fixed;
+      right: 18px;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      z-index: 50;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.92);
+      color: #fff;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+      display: none;
+      backdrop-filter: blur(6px);
+    }
+    body.playing-mode .floating-stop-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .dock-inner {
@@ -310,7 +347,7 @@
 <body>
 
 <header>
-  <div class="brand">TXT 逐词高亮朗读</div>
+  <div class="brand">TXT 英文朗读</div>
   <div class="btn-row">
     <label class="file-label primary" for="fileInput">导入 TXT</label>
     <input id="fileInput" type="file" accept=".txt,text/plain" />
@@ -324,19 +361,18 @@
       <select id="bookSelect" aria-label="选择书目"></select>
       <span id="statusBadge" class="badge">就绪</span>
     </div>
-    <div id="paraTabs" class="para-tabs"></div>
   </div>
 
   <div id="readerCard" class="card">
     <div id="emptyState" class="empty-state">
       <h3>还没有导入 TXT 文本</h3>
       <p>点击右上角 <strong>「导入 TXT」</strong> 选择你的学习文件。<br>
-      支持自动解析 <code>[No. xxx]</code> 书目和 <code>Paragraph x</code> 分段，也兼容普通纯英文 TXT。<br>
-      点击任意单词即可<strong>在线查询中文释义</strong>（无需内置生词表）。</p>
+      同一本书的所有段落会合并在一起连续阅读。<br>
+      播放时顶部和底部选项会自动隐藏，让界面更清爽。</p>
       <button id="loadDemoBtn" class="primary" style="margin-top:8px;">加载示例段落体验</button>
     </div>
     <div id="readingArea" class="reading-area" style="display:none;"></div>
-    <div id="readerHint" class="hint" style="display:none;">提示：当前为「点词查词」模式，点击任意单词可查看实时中文翻译（弹窗内用有道发音）；如需点词直接朗读，请切换右上角按钮。</div>
+    <div id="readerHint" class="hint" style="display:none;">提示：播放时顶部与底部菜单会自动隐藏，点击右下角「停止」即可恢复。</div>
   </div>
 </main>
 
@@ -352,16 +388,16 @@
   </div>
 </div>
 
+<!-- 播放时唯一保留的悬浮按钮 -->
+<button id="floatingStopBtn" class="floating-stop-btn" aria-label="停止朗读">⏹ 停止</button>
+
 <div class="controls-dock">
   <div class="dock-inner">
     <div class="dock-row">
       <div class="btn-row">
-        <button id="prevParaBtn" title="上一段">上一段</button>
-        <button id="playBtn" class="primary">朗读</button>
+        <button id="playBtn" class="primary">朗读本书</button>
         <button id="stopBtn">停止</button>
-        <button id="nextParaBtn" title="下一段">下一段</button>
-        <button id="autoNextBtn" class="active" title="读完本段自动连播下一段">连播: 开</button>
-        <button id="loopBtn" title="单段循环">循环: 关</button>
+        <button id="loopBtn" title="整本书循环">循环: 关</button>
       </div>
       <div class="speed-group">
         <span>语速</span>
@@ -380,7 +416,7 @@
           <option value="">正在加载系统语音…</option>
         </select>
       </div>
-      <span id="modeInfo" class="hint" style="margin:0;">Google 在线美音 · 整句连播</span>
+      <span id="modeInfo" class="hint" style="margin:0;">Google 在线美音 · 整句高亮</span>
     </div>
   </div>
 </div>
@@ -391,7 +427,6 @@
   const clickModeBtn = document.getElementById('clickModeBtn');
   const navCard = document.getElementById('navCard');
   const bookSelect = document.getElementById('bookSelect');
-  const paraTabs = document.getElementById('paraTabs');
   const emptyState = document.getElementById('emptyState');
   const readingArea = document.getElementById('readingArea');
   const readerHint = document.getElementById('readerHint');
@@ -404,11 +439,9 @@
   const dictSpeakWordBtn = document.getElementById('dictSpeakWordBtn');
   const dictPlayFromHereBtn = document.getElementById('dictPlayFromHereBtn');
 
-  const prevParaBtn = document.getElementById('prevParaBtn');
   const playBtn = document.getElementById('playBtn');
   const stopBtn = document.getElementById('stopBtn');
-  const nextParaBtn = document.getElementById('nextParaBtn');
-  const autoNextBtn = document.getElementById('autoNextBtn');
+  const floatingStopBtn = document.getElementById('floatingStopBtn');
   const loopBtn = document.getElementById('loopBtn');
   const rateRange = document.getElementById('rateRange');
   const rateVal = document.getElementById('rateVal');
@@ -416,11 +449,9 @@
   const voiceSelect = document.getElementById('voiceSelect');
   const modeInfo = document.getElementById('modeInfo');
 
-  let books = [];
+  let books = []; // { title, paragraphs: [string, ...] }
   let currentBookIdx = 0;
-  let currentParaIdx = 0;
   let clickMode = 'dict';
-  let autoNextEnabled = true;
   let loopEnabled = false;
 
   let currentWords = [];
@@ -432,17 +463,19 @@
   let nextParaTimer = null;
   let gotBoundary = false;
 
-  // 在线音频播放器（Google 整句 + 有道单词）
   let onlineAudio = new Audio();
   onlineAudio.preload = 'auto';
   let sentenceQueue = [];
   let sentenceQueuePos = 0;
-  let highlightRafId = null;
   let watchdogTimer = null;
 
   const translationCache = new Map();
   let selectedWordIdx = -1;
   let selectedCleanWord = '';
+
+  function setPlayingModeUI(playing) {
+    document.body.classList.toggle('playing-mode', playing);
+  }
 
   function updateEngineUI() {
     const engine = engineSelect.value;
@@ -519,6 +552,7 @@
     }
 
     return rawBooks.map(rb => {
+      // 移除 Paragraph 1, Paragraph 2 等标签，保留自然段落合并展示
       const paraRegex = /^Paragraph\s*\d+.*$/gim;
       const pMatches = [...rb.body.matchAll(paraRegex)];
       let paragraphs = [];
@@ -529,27 +563,24 @@
           const end = i + 1 < pMatches.length ? pMatches[i + 1].index : rb.body.length;
           const pBlock = rb.body.slice(start, end).trim();
           const firstNl = pBlock.indexOf('\n');
-          const pTitle = firstNl > 0 ? pBlock.slice(0, firstNl).trim() : `Paragraph ${i + 1}`;
           const pBody = firstNl > 0 ? pBlock.slice(firstNl + 1).trim() : '';
-          paragraphs.push(stripVocabLines(pTitle, pBody));
+          const cleaned = stripVocabLines(pBody);
+          if (cleaned) paragraphs.push(cleaned);
         }
       } else {
         const chunks = rb.body.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
-        paragraphs = chunks.map((chunk, i) => stripVocabLines(`第 ${i + 1} 段`, chunk));
+        paragraphs = chunks.map(chunk => stripVocabLines(chunk)).filter(Boolean);
       }
 
       return { title: rb.title, paragraphs };
     }).filter(b => b.paragraphs.length > 0);
   }
 
-  function stripVocabLines(title, body) {
+  function stripVocabLines(body) {
     const lines = body.split('\n').map(l => l.trim()).filter(Boolean);
     const vocabLineRe = /^([A-Za-z][A-Za-z\s\-']{0,40})\s*[—–\-:]\s*([^\x00-\x7F].*)$/;
     const textLines = lines.filter(line => !vocabLineRe.test(line));
-    return {
-      title,
-      text: textLines.join(' ')
-    };
+    return textLines.join(' ');
   }
 
   function renderBooks() {
@@ -567,70 +598,56 @@
       bookSelect.appendChild(opt);
     });
     bookSelect.value = currentBookIdx;
-    renderParagraphTabs();
-    renderCurrentParagraph();
+    renderCurrentBook();
   }
 
-  function renderParagraphTabs() {
-    const book = books[currentBookIdx];
-    paraTabs.innerHTML = '';
-    if (!book) return;
-    book.paragraphs.forEach((p, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'para-tab' + (idx === currentParaIdx ? ' active' : '');
-      btn.textContent = p.title;
-      btn.onclick = () => {
-        stopSpeech();
-        closeDictPopup();
-        currentParaIdx = idx;
-        renderParagraphTabs();
-        renderCurrentParagraph();
-      };
-      paraTabs.appendChild(btn);
-      if (idx === currentParaIdx) {
-        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-      }
-    });
-  }
-
-  function renderCurrentParagraph() {
+  function renderCurrentBook() {
     const book = books[currentBookIdx];
     if (!book) return;
-    const p = book.paragraphs[currentParaIdx];
-    if (!p) return;
 
     readingArea.innerHTML = '';
     currentWords = [];
-    currentText = p.text;
+    currentText = book.paragraphs.join(' ');
 
     const tokenRe = /(\S+)(\s*)/g;
-    let m;
-    while ((m = tokenRe.exec(p.text)) !== null) {
-      const token = m[1];
-      const space = m[2];
-      const span = document.createElement('span');
-      span.className = 'word';
-      span.textContent = token;
-      const idx = currentWords.length;
-      span.onclick = () => {
-        if (clickMode === 'dict') {
-          lookupWord(idx, token);
-        } else {
-          closeDictPopup();
-          speakFromWord(idx);
+    let globalCharOffset = 0;
+
+    book.paragraphs.forEach((paraText, pIdx) => {
+      const pEl = document.createElement('p');
+      pEl.className = 'para-block';
+
+      tokenRe.lastIndex = 0;
+      let m;
+      while ((m = tokenRe.exec(paraText)) !== null) {
+        const token = m[1];
+        const space = m[2];
+        const span = document.createElement('span');
+        span.className = 'word';
+        span.textContent = token;
+        const idx = currentWords.length;
+        span.onclick = () => {
+          if (clickMode === 'dict') {
+            lookupWord(idx, token);
+          } else {
+            closeDictPopup();
+            speakFromWord(idx);
+          }
+        };
+        pEl.appendChild(span);
+        if (space) {
+          pEl.appendChild(document.createTextNode(space));
         }
-      };
-      readingArea.appendChild(span);
-      if (space) {
-        readingArea.appendChild(document.createTextNode(space));
+        currentWords.push({
+          word: token,
+          start: globalCharOffset + m.index,
+          end: globalCharOffset + m.index + token.length,
+          el: span
+        });
       }
-      currentWords.push({
-        word: token,
-        start: m.index,
-        end: m.index + token.length,
-        el: span
-      });
-    }
+
+      readingArea.appendChild(pEl);
+      globalCharOffset += paraText.length + 1;
+    });
 
     startWordOffset = 0;
     statusBadge.textContent = '就绪';
@@ -697,11 +714,9 @@
   }
 
   function getYoudaoWordUrl(word, type) {
-    // type: 2 = 美音, 1 = 英音
     return `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(word)}&type=${type}`;
   }
 
-  // 单个单词朗读：保留有道在线美音/英音
   function speakSingleWord(word) {
     if (!word) return;
     stopSpeech();
@@ -741,7 +756,7 @@
     const el = currentWords[s] && currentWords[s].el;
     if (el) {
       const rect = el.getBoundingClientRect();
-      const inView = rect.top >= 90 && rect.bottom <= window.innerHeight - 170;
+      const inView = rect.top >= 60 && rect.bottom <= window.innerHeight - 90;
       if (!inView) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
@@ -754,7 +769,8 @@
 
   function stopSpeech() {
     isPlaying = false;
-    playBtn.textContent = '朗读';
+    setPlayingModeUI(false);
+    playBtn.textContent = '朗读本书';
     statusBadge.textContent = '已停止';
     if (activeTimer) {
       clearTimeout(activeTimer);
@@ -767,10 +783,6 @@
     if (watchdogTimer) {
       clearTimeout(watchdogTimer);
       watchdogTimer = null;
-    }
-    if (highlightRafId) {
-      cancelAnimationFrame(highlightRafId);
-      highlightRafId = null;
     }
     try {
       onlineAudio.pause();
@@ -785,7 +797,6 @@
     clearHighlight();
   }
 
-  // 按完整句子切分：优先按句末标点切分；长句超过 150 字符时在逗号或空格处切开，避免切在句尾最后一个词前面
   function buildSentenceQueue(startWordIdx) {
     const chunks = [];
     let chunkStart = startWordIdx;
@@ -820,58 +831,10 @@
     return chunks;
   }
 
-  function getChunkWeights(chunk) {
-    const weights = [];
-    let totalWeight = 0;
-    for (let i = chunk.startWordIdx; i <= chunk.endWordIdx; i++) {
-      const w = currentWords[i].word;
-      const cleanLen = w.replace(/[^A-Za-z0-9]/g, '').length;
-      let weight = Math.max(2, cleanLen + 1.5);
-      if (/[,—–]$/.test(w)) weight += 2.5;
-      if (/[.!?;:]$/.test(w)) weight += 3.5;
-      weights.push(weight);
-      totalWeight += weight;
-    }
-    return { weights, totalWeight };
-  }
-
-  function trackOnlineHighlight(chunk, startTimeMs, rate) {
-    if (!isPlaying) return;
-    const duration = onlineAudio.duration;
-    const current = onlineAudio.currentTime;
-    const { weights, totalWeight } = getChunkWeights(chunk);
-    let progress = 0;
-
-    if (duration && Number.isFinite(duration) && duration > 0) {
-      progress = Math.min(0.999, Math.max(0, current / duration));
-    } else {
-      // iOS Safari 播放流式音频时 duration 常为 Infinity/NaN，改用按词长和语速估算的时长
-      const estTotalMs = Math.max(600, (totalWeight * 65) / (rate || 0.95));
-      const elapsedMs = Date.now() - startTimeMs;
-      progress = Math.min(0.999, Math.max(0, elapsedMs / estTotalMs));
-    }
-
-    let target = progress * totalWeight;
-    let acc = 0;
-    let targetIdx = chunk.startWordIdx;
-    for (let k = 0; k < weights.length; k++) {
-      acc += weights[k];
-      if (target <= acc) {
-        targetIdx = chunk.startWordIdx + k;
-        break;
-      }
-    }
-    highlightWord(targetIdx);
-
-    if (isPlaying) {
-      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk, startTimeMs, rate));
-    }
-  }
-
   function playNextGoogleChunk() {
     if (!isPlaying) return;
     if (sentenceQueuePos >= sentenceQueue.length) {
-      handleParagraphFinished();
+      handleBookFinished();
       return;
     }
 
@@ -889,7 +852,6 @@
       clearTimeout(watchdogTimer);
       watchdogTimer = null;
     }
-    // 防卡死看门狗：如果 8 秒内既没播完也没报错（iOS Safari 偶发挂起），自动切下一句
     watchdogTimer = setTimeout(() => {
       if (!isPlaying) return;
       modeInfo.textContent = '该句响应超时，自动跳过…';
@@ -909,12 +871,7 @@
         clearTimeout(watchdogTimer);
         watchdogTimer = null;
       }
-      if (highlightRafId) {
-        cancelAnimationFrame(highlightRafId);
-        highlightRafId = null;
-      }
       sentenceQueuePos++;
-      // 加 180ms 轻微缓冲，减少连续请求被 Google 限流卡住的概率
       nextParaTimer = setTimeout(() => {
         if (isPlaying) playNextGoogleChunk();
       }, 180);
@@ -925,10 +882,6 @@
       if (watchdogTimer) {
         clearTimeout(watchdogTimer);
         watchdogTimer = null;
-      }
-      if (highlightRafId) {
-        cancelAnimationFrame(highlightRafId);
-        highlightRafId = null;
       }
       modeInfo.textContent = '该句 Google 音频加载失败，自动跳过…';
       sentenceQueuePos++;
@@ -945,30 +898,14 @@
     });
   }
 
-  function handleParagraphFinished() {
+  function handleBookFinished() {
     if (loopEnabled) {
       nextParaTimer = setTimeout(() => {
         if (isPlaying) speakFromWord(0);
-      }, 350);
-    } else if (autoNextEnabled) {
-      const book = books[currentBookIdx];
-      if (book && currentParaIdx < book.paragraphs.length - 1) {
-        statusBadge.textContent = '即将跳转下一段';
-        nextParaTimer = setTimeout(() => {
-          if (!isPlaying) return;
-          currentParaIdx++;
-          renderParagraphTabs();
-          renderCurrentParagraph();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          speakFromWord(0);
-        }, 450);
-      } else {
-        stopSpeech();
-        statusBadge.textContent = '本书完毕';
-      }
+      }, 450);
     } else {
       stopSpeech();
-      statusBadge.textContent = '本段完毕';
+      statusBadge.textContent = '本书完毕';
     }
   }
 
@@ -989,9 +926,11 @@
 
     const engine = engineSelect.value;
     startWordOffset = Math.max(0, Math.min(wordIdx, currentWords.length - 1));
+    isPlaying = true;
+    setPlayingModeUI(true);
+    closeDictPopup();
 
     if (engine === 'google-us' || engine === 'google-uk') {
-      isPlaying = true;
       playBtn.textContent = '暂停/停止';
       statusBadge.textContent = '加载 Google 音频…';
       sentenceQueue = buildSentenceQueue(startWordOffset);
@@ -1002,6 +941,7 @@
 
     if (!('speechSynthesis' in window)) {
       alert('当前浏览器不支持 Web Speech 语音朗读。');
+      stopSpeech();
       return;
     }
 
@@ -1019,7 +959,6 @@
     }
 
     gotBoundary = false;
-    isPlaying = true;
     playBtn.textContent = '暂停/停止';
     statusBadge.textContent = '朗读中';
     modeInfo.textContent = '正在尝试逐词回调…';
@@ -1057,7 +996,7 @@
         clearTimeout(activeTimer);
         activeTimer = null;
       }
-      handleParagraphFinished();
+      handleBookFinished();
     };
 
     utter.onerror = () => {
@@ -1085,7 +1024,6 @@
       closeDictPopup();
       books = parseTxtContent(String(reader.result || ''));
       currentBookIdx = 0;
-      currentParaIdx = 0;
       if (!books.length) {
         alert('未在文件中解析到有效内容，请确认 TXT 为 UTF-8 编码。');
         return;
@@ -1101,12 +1039,11 @@ Paragraph 1
 Reading classic books in solitude allows the mind to contemplate ideas beyond the noise of daily life. Over time, steady practice builds both vocabulary and intellectual resilience.
 
 Paragraph 2
-When you listen carefully and follow every word highlighted on the screen, you begin to notice the rhythm and nuance of natural English sentences, which helps you articulate your own thoughts more clearly.`;
+When you listen carefully and follow every sentence highlighted on the screen, you begin to notice the rhythm and nuance of natural English sentences, which helps you articulate your own thoughts more clearly.`;
     stopSpeech();
     closeDictPopup();
     books = parseTxtContent(demo);
     currentBookIdx = 0;
-    currentParaIdx = 0;
     renderBooks();
   });
 
@@ -1114,9 +1051,7 @@ When you listen carefully and follow every word highlighted on the screen, you b
     stopSpeech();
     closeDictPopup();
     currentBookIdx = parseInt(bookSelect.value, 10) || 0;
-    currentParaIdx = 0;
-    renderParagraphTabs();
-    renderCurrentParagraph();
+    renderCurrentBook();
   });
 
   clickModeBtn.addEventListener('click', () => {
@@ -1124,13 +1059,11 @@ When you listen carefully and follow every word highlighted on the screen, you b
       clickMode = 'speak';
       clickModeBtn.textContent = '点词: 朗读';
       clickModeBtn.classList.remove('active');
-      readerHint.textContent = '提示：当前为「点词朗读」模式，点击任意单词可直接从该词开始朗读。';
       closeDictPopup();
     } else {
       clickMode = 'dict';
       clickModeBtn.textContent = '点词: 查词';
       clickModeBtn.classList.add('active');
-      readerHint.textContent = '提示：当前为「点词查词」模式，点击任意单词可查看实时中文翻译（弹窗内用有道发音）；如需点词直接朗读，请切换右上角按钮。';
     }
   });
 
@@ -1153,41 +1086,12 @@ When you listen carefully and follow every word highlighted on the screen, you b
   });
 
   stopBtn.addEventListener('click', stopSpeech);
-
-  autoNextBtn.addEventListener('click', () => {
-    autoNextEnabled = !autoNextEnabled;
-    autoNextBtn.textContent = autoNextEnabled ? '连播: 开' : '连播: 关';
-    autoNextBtn.classList.toggle('active', autoNextEnabled);
-  });
+  floatingStopBtn.addEventListener('click', stopSpeech);
 
   loopBtn.addEventListener('click', () => {
     loopEnabled = !loopEnabled;
     loopBtn.textContent = loopEnabled ? '循环: 开' : '循环: 关';
     loopBtn.classList.toggle('active', loopEnabled);
-  });
-
-  prevParaBtn.addEventListener('click', () => {
-    const book = books[currentBookIdx];
-    if (!book) return;
-    if (currentParaIdx > 0) {
-      stopSpeech();
-      closeDictPopup();
-      currentParaIdx--;
-      renderParagraphTabs();
-      renderCurrentParagraph();
-    }
-  });
-
-  nextParaBtn.addEventListener('click', () => {
-    const book = books[currentBookIdx];
-    if (!book) return;
-    if (currentParaIdx < book.paragraphs.length - 1) {
-      stopSpeech();
-      closeDictPopup();
-      currentParaIdx++;
-      renderParagraphTabs();
-      renderCurrentParagraph();
-    }
   });
 
   rateRange.addEventListener('input', () => {
