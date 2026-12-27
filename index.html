@@ -797,37 +797,51 @@
     return chunks;
   }
 
-  function trackOnlineHighlight(chunk) {
+  function getChunkWeights(chunk) {
+    const weights = [];
+    let totalWeight = 0;
+    for (let i = chunk.startWordIdx; i <= chunk.endWordIdx; i++) {
+      const w = currentWords[i].word;
+      const cleanLen = w.replace(/[^A-Za-z0-9]/g, '').length;
+      let weight = Math.max(2, cleanLen + 1.5);
+      if (/[,—–]$/.test(w)) weight += 2.5;
+      if (/[.!?;:]$/.test(w)) weight += 3.5;
+      weights.push(weight);
+      totalWeight += weight;
+    }
+    return { weights, totalWeight };
+  }
+
+  function trackOnlineHighlight(chunk, startTimeMs, rate) {
     if (!isPlaying) return;
     const duration = onlineAudio.duration;
     const current = onlineAudio.currentTime;
-    const wordCount = chunk.endWordIdx - chunk.startWordIdx + 1;
+    const { weights, totalWeight } = getChunkWeights(chunk);
+    let progress = 0;
 
     if (duration && Number.isFinite(duration) && duration > 0) {
-      const progress = Math.min(0.999, Math.max(0, current / duration));
-      let weights = [];
-      let totalWeight = 0;
-      for (let i = chunk.startWordIdx; i <= chunk.endWordIdx; i++) {
-        const cleanLen = currentWords[i].word.replace(/[^A-Za-z0-9]/g, '').length;
-        const weight = Math.max(2, cleanLen + 1.5);
-        weights.push(weight);
-        totalWeight += weight;
-      }
-      let target = progress * totalWeight;
-      let acc = 0;
-      let targetIdx = chunk.startWordIdx;
-      for (let k = 0; k < wordCount; k++) {
-        acc += weights[k];
-        if (target <= acc) {
-          targetIdx = chunk.startWordIdx + k;
-          break;
-        }
-      }
-      highlightWord(targetIdx);
+      progress = Math.min(0.999, Math.max(0, current / duration));
+    } else {
+      // iOS Safari 播放流式音频时 duration 常为 Infinity/NaN，改用按词长和语速估算的时长
+      const estTotalMs = Math.max(600, (totalWeight * 65) / (rate || 0.95));
+      const elapsedMs = Date.now() - startTimeMs;
+      progress = Math.min(0.999, Math.max(0, elapsedMs / estTotalMs));
     }
 
+    let target = progress * totalWeight;
+    let acc = 0;
+    let targetIdx = chunk.startWordIdx;
+    for (let k = 0; k < weights.length; k++) {
+      acc += weights[k];
+      if (target <= acc) {
+        targetIdx = chunk.startWordIdx + k;
+        break;
+      }
+    }
+    highlightWord(targetIdx);
+
     if (isPlaying) {
-      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk));
+      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk, startTimeMs, rate));
     }
   }
 
@@ -852,7 +866,8 @@
       if (!isPlaying) return;
       modeInfo.textContent = isUk ? 'Google 在线英音 · 整句连播' : 'Google 在线美音 · 整句连播';
       if (highlightRafId) cancelAnimationFrame(highlightRafId);
-      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk));
+      const playStartMs = Date.now();
+      highlightRafId = requestAnimationFrame(() => trackOnlineHighlight(chunk, playStartMs, rate));
     };
 
     onlineAudio.onended = () => {
