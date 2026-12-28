@@ -492,6 +492,61 @@
   let selectedWordIdx = -1;
   let selectedCleanWord = '';
 
+  const STORAGE_KEY_BOOKS = 'english_reader_books_v11';
+  const STORAGE_KEY_BOOK_IDX = 'english_reader_book_idx_v11';
+  const STORAGE_KEY_WORD_IDX = 'english_reader_word_idx_v11';
+  const STORAGE_KEY_ENGINE = 'english_reader_engine_v11';
+  const STORAGE_KEY_RATE = 'english_reader_rate_v11';
+
+  let lastSavedWordIdx = 0;
+
+  function saveState() {
+    try {
+      if (books && books.length) {
+        localStorage.setItem(STORAGE_KEY_BOOKS, JSON.stringify(books));
+        localStorage.setItem(STORAGE_KEY_BOOK_IDX, String(currentBookIdx));
+        localStorage.setItem(STORAGE_KEY_WORD_IDX, String(lastSavedWordIdx));
+      }
+      localStorage.setItem(STORAGE_KEY_ENGINE, engineSelect.value);
+      localStorage.setItem(STORAGE_KEY_RATE, rateRange.value);
+    } catch (e) {
+      // 忽略超出配额或无痕模式下的存储异常
+    }
+  }
+
+  function restoreState() {
+    try {
+      const savedEngine = localStorage.getItem(STORAGE_KEY_ENGINE);
+      if (savedEngine && [...engineSelect.options].some(o => o.value === savedEngine)) {
+        engineSelect.value = savedEngine;
+        updateEngineUI();
+      }
+      const savedRate = localStorage.getItem(STORAGE_KEY_RATE);
+      if (savedRate) {
+        rateRange.value = savedRate;
+        rateVal.textContent = `${parseFloat(savedRate).toFixed(2)}x`;
+      }
+      const rawBooks = localStorage.getItem(STORAGE_KEY_BOOKS);
+      if (rawBooks) {
+        const parsed = JSON.parse(rawBooks);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          books = parsed;
+          const bIdx = parseInt(localStorage.getItem(STORAGE_KEY_BOOK_IDX), 10) || 0;
+          currentBookIdx = Math.max(0, Math.min(bIdx, books.length - 1));
+          const wIdx = parseInt(localStorage.getItem(STORAGE_KEY_WORD_IDX), 10) || 0;
+          lastSavedWordIdx = Math.max(0, wIdx);
+          renderBooks();
+          if (lastSavedWordIdx > 0 && lastSavedWordIdx < currentWords.length) {
+            highlightRange(lastSavedWordIdx, lastSavedWordIdx);
+            statusBadge.textContent = '已恢复进度';
+          }
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function setPlayingModeUI(playing) {
     document.body.classList.toggle('playing-mode', playing);
   }
@@ -513,6 +568,7 @@
   engineSelect.addEventListener('change', () => {
     stopSpeech();
     updateEngineUI();
+    saveState();
   });
 
   function loadVoices() {
@@ -780,6 +836,8 @@
     for (let i = s; i <= e; i++) {
       currentWords[i].el.classList.add('active');
     }
+    lastSavedWordIdx = s;
+    saveState();
     const el = currentWords[s] && currentWords[s].el;
     if (el) {
       const rect = el.getBoundingClientRect();
@@ -821,7 +879,10 @@
     if ('speechSynthesis' in window) {
       speechSynthesis.cancel();
     }
-    clearHighlight();
+    if (currentWords.length > 0 && lastSavedWordIdx >= 0 && lastSavedWordIdx < currentWords.length) {
+      clearHighlight();
+      currentWords[lastSavedWordIdx].el.classList.add('active');
+    }
   }
 
   function buildSentenceQueue(startWordIdx) {
@@ -1051,11 +1112,13 @@
       closeDictPopup();
       books = parseTxtContent(String(reader.result || ''));
       currentBookIdx = 0;
+      lastSavedWordIdx = 0;
       if (!books.length) {
         alert('未在文件中解析到有效内容，请确认 TXT 为 UTF-8 编码。');
         return;
       }
       renderBooks();
+      saveState();
     };
     reader.readAsText(file, 'utf-8');
   });
@@ -1078,7 +1141,9 @@ When you listen carefully and follow every sentence highlighted on the screen, y
     stopSpeech();
     closeDictPopup();
     currentBookIdx = parseInt(bookSelect.value, 10) || 0;
+    lastSavedWordIdx = 0;
     renderCurrentBook();
+    saveState();
   });
 
   nextBookBtn.addEventListener('click', () => {
@@ -1086,8 +1151,10 @@ When you listen carefully and follow every sentence highlighted on the screen, y
       stopSpeech();
       closeDictPopup();
       currentBookIdx++;
+      lastSavedWordIdx = 0;
       bookSelect.value = currentBookIdx;
       renderCurrentBook();
+      saveState();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
@@ -1119,7 +1186,8 @@ When you listen carefully and follow every sentence highlighted on the screen, y
     if (isPlaying) {
       stopSpeech();
     } else {
-      speakFromWord(0);
+      const startFrom = (lastSavedWordIdx > 0 && lastSavedWordIdx < currentWords.length - 1) ? lastSavedWordIdx : 0;
+      speakFromWord(startFrom);
     }
   });
 
@@ -1138,9 +1206,11 @@ When you listen carefully and follow every sentence highlighted on the screen, y
     if (engineSelect.value !== 'webspeech' && isPlaying) {
       onlineAudio.playbackRate = rate;
     }
+    saveState();
   });
 
   updateEngineUI();
+  restoreState();
 </script>
 </body>
 </html>
