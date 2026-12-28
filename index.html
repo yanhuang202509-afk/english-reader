@@ -791,6 +791,20 @@
     }
   }
 
+  function stripChineseForTTS(text) {
+    if (!text) return '';
+    return text
+      // 去掉中文括号及其中全部释义，如（权威性的，最终的）
+      .replace(/（[^）]*）/g, '')
+      // 去掉包含中文的英文括号
+      .replace(/\([^)]*[\u4e00-\u9fa5][^)]*\)/g, '')
+      // 去掉所有汉字与中文标点
+      .replace(/[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]+/g, ' ')
+      // 清理多余空格
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function getGoogleTtsUrl(text, tl) {
     const safeText = text.replace(/[“”]/g, '"').replace(/[’‘]/g, "'").replace(/[—–]/g, ', ');
     return `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(safeText)}`;
@@ -906,12 +920,15 @@
         i === currentWords.length - 1;
 
       if (shouldSplit) {
-        const text = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
-        chunks.push({
-          startWordIdx: chunkStart,
-          endWordIdx: i,
-          text
-        });
+        const rawText = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
+        const text = stripChineseForTTS(rawText);
+        if (text) {
+          chunks.push({
+            startWordIdx: chunkStart,
+            endWordIdx: i,
+            text
+          });
+        }
         chunkStart = i + 1;
         charCount = 0;
       }
@@ -1035,9 +1052,10 @@
 
     const startChar = currentWords[startWordOffset].start;
     const sliceText = currentText.slice(startChar);
+    const spokenText = stripChineseForTTS(sliceText);
     const rate = parseFloat(rateRange.value) || 0.95;
 
-    const utter = new SpeechSynthesisUtterance(sliceText);
+    const utter = new SpeechSynthesisUtterance(spokenText);
     utter.rate = rate;
     utter.lang = 'en-US';
     const vIdx = parseInt(voiceSelect.value, 10);
