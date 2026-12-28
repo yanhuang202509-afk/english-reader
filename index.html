@@ -902,35 +902,44 @@
   function buildSentenceQueue(startWordIdx) {
     const chunks = [];
     let chunkStart = startWordIdx;
-    let charCount = 0;
+    let lastClauseIdx = -1;
 
     for (let i = startWordIdx; i < currentWords.length; i++) {
       const w = currentWords[i].word;
-      charCount += w.length + 1;
-      const endsSentence = /[.!?;:]$/.test(w);
-      const endsClause = /[,—–]$/.test(w);
-      const nextWord = i + 1 < currentWords.length ? currentWords[i + 1].word : '';
-      const nextEndsSentence = nextWord && /[.!?;:]$/.test(nextWord);
+      const cleanW = stripChineseForTTS(w);
+      const endsSentence = /[.!?;:]["”’)]*$/.test(cleanW) || /[.!?;:]["”’)]*$/.test(w);
+      const endsClause = /[,—–]$/.test(cleanW) || /[,—–]$/.test(w);
+      if (endsClause) lastClauseIdx = i;
 
-      const shouldSplit =
-        endsSentence ||
-        (endsClause && charCount >= 100) ||
-        (charCount >= 150 && !nextEndsSentence) ||
-        charCount >= 190 ||
-        i === currentWords.length - 1;
+      const isLast = i === currentWords.length - 1;
+      const rawSlice = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
+      const enText = stripChineseForTTS(rawSlice);
 
-      if (shouldSplit) {
-        const rawText = currentWords.slice(chunkStart, i + 1).map(item => item.word).join(' ');
-        const text = stripChineseForTTS(rawText);
-        if (text) {
+      // 优先只在完整句末断开；只有纯英文超过 185 字符时，才退回到最近的逗号/破折号处断句
+      if (endsSentence || isLast) {
+        if (enText) {
           chunks.push({
             startWordIdx: chunkStart,
             endWordIdx: i,
-            text
+            text: enText
           });
         }
         chunkStart = i + 1;
-        charCount = 0;
+        lastClauseIdx = -1;
+      } else if (enText.length >= 185) {
+        const splitIdx = lastClauseIdx > chunkStart ? lastClauseIdx : i;
+        const cutRaw = currentWords.slice(chunkStart, splitIdx + 1).map(item => item.word).join(' ');
+        const cutEn = stripChineseForTTS(cutRaw);
+        if (cutEn) {
+          chunks.push({
+            startWordIdx: chunkStart,
+            endWordIdx: splitIdx,
+            text: cutEn
+          });
+        }
+        chunkStart = splitIdx + 1;
+        i = splitIdx;
+        lastClauseIdx = -1;
       }
     }
     return chunks;
