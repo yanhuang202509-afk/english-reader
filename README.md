@@ -24,7 +24,7 @@
 ### 方式一：在线访问（推荐）
 直接访问你的 GitHub Pages 地址：
 ```text
-https://<你的用户名>.github.io/<仓库名>/
+[https://yanhuang202509-afk.github.io/english-reader/](https://github.com/yanhuang202509-afk/english-reader.git)
 ```
 
 ### 方式二：本地使用
